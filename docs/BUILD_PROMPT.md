@@ -6,6 +6,7 @@ Node.js + TypeScript, Fastify, SQLite (better-sqlite3), WhatsApp Cloud API (Meta
 CUSTOMER FLOW (WhatsApp)
 1. Customer messages the number. The bot greets in 1 to 2 lines and shows the menu by category with WhatsApp list messages (max 10 rows per list).
 2. Customer adds items by tapping or by typing naturally ("2 margherita family and one oreo krusher"). The bot understands this, keeps a cart per customer, and supports changes and removals. Pizza has sizes. Ask when something is unclear.
+2b. PHASE 2 (after payments and dashboard work): Meta product catalog. Each menu item gets a photo, the bot sends multi-product messages grouped by category, and the customer's native WhatsApp cart order is turned into the same cart and flow. Build the menu layer behind an interface (list messages now, catalog later) and add an optional "image" field per item in data/menu.json so photos can be added without code changes. Always keep the list as the fallback.
 3. Bot asks the customer's name and pickup or delivery (delivery needs a hostel/room or address), then repeats the full order with the exact total and asks to confirm with buttons.
 4. On confirm, create the order and send a Razorpay UPI payment link for the exact total (expires in 20 minutes).
 5. When payment is confirmed, reply with the order number and "being prepared". Then send automatic messages when the owner changes status: ready for pickup, out for delivery, delivered, cancelled. If the link expires, tell the customer and offer a new one.
