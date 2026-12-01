@@ -1,0 +1,8 @@
+[
+  {
+    "id": "bh11",
+    "name": "Oven Xpress BH11",
+    "pickup": true,
+    "delivery": { "area": "BH11", "fee": 0, "ask": "your BH11 room number" }
+  }
+]

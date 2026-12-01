@@ -1,0 +1,230 @@
+{
+  "restaurant": "Oven Xpress",
+  "since": 2008,
+  "currency": "INR",
+  "menu": {
+    "burger": [
+      {"name": "Aloo Tikki Burger", "price": 50},
+      {"name": "Paneer Burger", "price": 90},
+      {"name": "Cheese Burger", "price": 70},
+      {"name": "Mushroom Burger", "price": 90}
+    ],
+    "sandwiches": [
+      {"name": "Veg Grilled Sandwich", "price": 100},
+      {"name": "Paneer Cheese Sandwich", "price": 120},
+      {"name": "Mushroom Cheese Sandwich", "price": 120}
+    ],
+    "fries": [
+      {"name": "Salted Fries", "price": 80},
+      {"name": "Masala Fries", "price": 90},
+      {"name": "Loaded Fries", "price": 130},
+      {"name": "Pizza Fries", "price": 130}
+    ],
+    "pizza": [
+      {"name": "Margherita", "price": {"regular": 140, "family": 250}},
+      {"name": "Cheese Corn", "price": {"regular": 150, "family": 270}},
+      {"name": "Onion Capsicum", "price": {"regular": 150, "family": 270}},
+      {"name": "Fully Loaded", "price": {"regular": 180, "family": 320}},
+      {"name": "Farmhouse", "price": {"regular": 180, "family": 320}},
+      {"name": "Chak De Fatte", "price": {"regular": 190, "family": 320}}
+    ],
+    "garlic_bread": [
+      {"name": "Cheese Garlic Bread", "price": 120},
+      {"name": "Stuffed Garlic Bread", "price": 150}
+    ],
+    "wraps": [
+      {"name": "Veggie Wrap", "price": 60},
+      {"name": "Cheese Corn Wrap", "price": 80},
+      {"name": "Paneer Patty Wrap", "price": 130},
+      {"name": "Mushroom Cheese Wrap", "price": 120},
+      {"name": "Burrito", "price": 140}
+    ],
+    "rice_bowls": [
+      {"name": "Nugget Rice Bowl", "price": 80},
+      {"name": "Aloo Patty Rice Bowl", "price": 80},
+      {"name": "Paneer Patty Rice Bowl", "price": 100},
+      {"name": "Mushroom Rice Bowl", "price": 100}
+    ],
+    "krushers": [
+      {"name": "Chocolate Krusher", "price": 100},
+      {"name": "Oreo Krusher", "price": 100},
+      {"name": "Strawberry Krusher", "price": 100},
+      {"name": "Kitkat Krusher", "price": 100},
+      {"name": "Brownie Krusher", "price": 100},
+      {"name": "Red Velvet Krusher", "price": 100},
+      {"name": "Black Currant Krusher", "price": 110},
+      {"name": "Cotton Candy Krusher", "price": 110},
+      {"name": "Salted Caramel Krusher", "price": 130},
+      {"name": "Paan Bahar Krusher", "price": 130},
+      {"name": "Mango Krusher", "price": 90}
+    ],
+    "mojito": [
+      {"name": "Virgin Mint", "price": 70},
+      {"name": "Green Apple", "price": 70},
+      {"name": "Vanila Blue", "price": 70},
+      {"name": "Lemon Ice Tea", "price": 70},
+      {"name": "Water Melon", "price": 70},
+      {"name": "Masla Lemonade", "price": 80},
+      {"name": "Fruit Beer", "price": 80},
+      {"name": "Peach Tea", "price": 70}
+    ],
+    "sub": [
+      {"name": "Aloo Tikki Sub", "price": 90},
+      {"name": "Cheese Corn Sub", "price": 100},
+      {"name": "Paneer Sub", "price": 120},
+      {"name": "Mushroom Cheese", "price": 120}
+    ],
+    "tacos": [
+      {"name": "Veg Tacos", "price": 100},
+      {"name": "Paneer Tacos", "price": 120},
+      {"name": "Mushroom Tacos", "price": 120}
+    ],
+    "pasta": [
+      {"name": "White Sauce Pasta", "price": 120},
+      {"name": "Red Sauce Pasta", "price": 120}
+    ],
+    "chinese": {
+      "starters": [
+        {"name": "Honey Chilly Potato", "price": 80},
+        {"name": "Chilly Potato", "price": 80},
+        {"name": "Manchurian Dry/Gravy", "price": 80},
+        {"name": "Cheese Chilly Dry/Gravy", "price": 120},
+        {"name": "Mushroom Chilly Dry/Gravy", "price": 120},
+        {"name": "Crispy Corn", "price": 80},
+        {"name": "Spring Roll", "price": 90},
+        {"name": "Cheese Corn Roll", "price": 120}
+      ],
+      "fried_rice": [
+        {"name": "Veg Fried Rice", "price": 70},
+        {"name": "Paneer Fried Rice", "price": 100}
+      ],
+      "momos": [
+        {"name": "Veg Momos Steamed/Fry (10pc)", "price": 100},
+        {"name": "Paneer Momos Steamed/Fry (10pc)", "price": 120}
+      ],
+      "noodles": [
+        {"name": "Veg Noodles", "price": 80},
+        {"name": "Hakka Noodles", "price": 120}
+      ],
+      "combos": [
+        {"name": "Honey Chilly + Noodles", "price": 100},
+        {"name": "Honey Chilly + Fried Rice", "price": 100},
+        {"name": "Manchurian + Noodles", "price": 120},
+        {"name": "Manchurian + Fried Rice", "price": 120},
+        {"name": "Cheese Chilly + Noodles", "price": 120},
+        {"name": "Cheese Chilly + Fried Rice", "price": 120}
+      ]
+    },
+    "hyderabadi_biryani": [
+      {"name": "Veg Biryani", "price": 90},
+      {"name": "Paneer Biryani", "price": 120},
+      {"name": "Veg Handi Biryani", "price": 180},
+      {"name": "Paneer Handi Biryani", "price": 230}
+    ],
+    "kathi_rolls": [
+      {"name": "Veg Kathi Roll", "price": 80},
+      {"name": "Manchurian Kathi Roll", "price": 100},
+      {"name": "Paneer Kathi Roll", "price": 110}
+    ],
+    "chaap": [
+      {"name": "Malai Chaap", "price": 100},
+      {"name": "Tandoori Chaap", "price": 100},
+      {"name": "Pudina Chaap", "price": 100},
+      {"name": "Afgani Chaap", "price": 110}
+    ],
+    "indian": {
+      "main_course": [
+        {"name": "Dal Makhni", "price": 60},
+        {"name": "Dal Tadka", "price": 60},
+        {"name": "Matar Paneer", "price": 100},
+        {"name": "Kadai Paneer", "price": 110},
+        {"name": "Shahi Paneer", "price": 120},
+        {"name": "Paneer Butter Masala", "price": 120},
+        {"name": "Paneer Bhurji", "price": 140},
+        {"name": "Chana Masala", "price": 60},
+        {"name": "Rajmaah Masala", "price": 60},
+        {"name": "Kadhi Pakoda", "price": 60},
+        {"name": "Sambhar", "price": 60},
+        {"name": "Mix Veg", "price": 80},
+        {"name": "Aloo Gobhi Adraki", "price": 60},
+        {"name": "Khichdi", "price": 70}
+      ],
+      "breads": [
+        {"name": "Tawa Roti", "price": 10},
+        {"name": "Tawa Butter Roti", "price": 15},
+        {"name": "Tandoori Roti", "price": 12},
+        {"name": "Tandoori Butter Roti", "price": 15},
+        {"name": "Plain Naan", "price": 30},
+        {"name": "Butter Naan", "price": 40},
+        {"name": "Garlic Naan", "price": 45},
+        {"name": "Lacha Paratha", "price": 30},
+        {"name": "Amritsari Aloo Kulcha", "price": 60},
+        {"name": "Paneer Stuffed Naan with Gravy", "price": 80}
+      ],
+      "thali": [
+        {"name": "Veg Thali", "price": 110},
+        {"name": "Special Thali", "price": 130}
+      ],
+      "combo_meals": [
+        {"name": "Dal Makhni + Rice/Butter Naan/3 Tandoori Butter Roti", "price": 90},
+        {"name": "Rajmha + Rice/Butter Naan/3 Tandoori Butter Roti", "price": 90},
+        {"name": "Kadhai Paneer + Rice/Butter Naan/3 Tandoori Butter Roti", "price": 110},
+        {"name": "Shahi Paneer + Butter Naan/3 Tandoori Butter Roti", "price": 130},
+        {"name": "Paneer Butter Masala + Rice/Butter Naan/3 Tandoori Butter Roti", "price": 130},
+        {"name": "Matar Paneer + Rice/Butter Naan/3 Tandoori Butter Roti", "price": 130},
+        {"name": "Paneer Butter Masla + Rice/Butter Naan/3 Tandoori Butter Roti", "price": 130},
+        {"name": "Mix Veg + 3 Roti/Rice/Butter Naan", "price": 90},
+        {"name": "Paneer Bhurji + 3 Roti/Butter Naan", "price": 140},
+        {"name": "Rajmaah Rice", "price": 80},
+        {"name": "Kadhi Rice", "price": 80},
+        {"name": "Chana Rice", "price": 80}
+      ],
+      "add_on_dips": [
+        {"name": "Barbeque", "price": 40},
+        {"name": "Chipotle", "price": 40},
+        {"name": "Korean Chilly", "price": 50}
+      ]
+    },
+    "salad_raita": [
+      {"name": "Green Salad", "price": 50},
+      {"name": "All Veggies Salad", "price": 120},
+      {"name": "Plain Dahi", "price": 40},
+      {"name": "Boondi Raita", "price": 50},
+      {"name": "Mix Raita", "price": 60}
+    ],
+    "rice": [
+      {"name": "Steamed Rice", "price": 50},
+      {"name": "Jeera Rice", "price": 60},
+      {"name": "Veg Pulao", "price": 70}
+    ],
+    "desserts": [
+      {"name": "Chocolava", "price": 50},
+      {"name": "Hot Brownie", "price": 70},
+      {"name": "Brownie Sundae", "price": 120},
+      {"name": "Brownie With Ice Cream", "price": 90}
+    ],
+    "sundae": [
+      {"name": "Brownie Sundae", "price": 120}
+    ],
+    "hot_coffee": [
+      {"name": "Espresso", "price": 80},
+      {"name": "Cappuccino", "price": 80},
+      {"name": "Latte", "price": 80},
+      {"name": "Long Black", "price": 80},
+      {"name": "Cafe Mocha", "price": 100},
+      {"name": "Hot Chocolate", "price": 100}
+    ],
+    "cafe_frappe": [
+      {"name": "Cold Coffee", "price": 100},
+      {"name": "Cafe Nirvana", "price": 100},
+      {"name": "Cafe Frappee", "price": 100},
+      {"name": "Choco Chip Frappe", "price": 110}
+    ],
+    "add_on_flavour": [
+      {"name": "Hazelnut", "price": 40},
+      {"name": "Irish", "price": 40},
+      {"name": "Caramel", "price": 40},
+      {"name": "Vanilla", "price": 40}
+    ]
+  }
+}
