@@ -30,11 +30,14 @@ function setup() {
     sendButtons: async (to, body) => void sent.push({ to, body }),
     sendList: async (to, body) => void sent.push({ to, body }),
     sendTemplate: async (to, name) => void sent.push({ to, body: name }),
+    sendInteractive: async (to) => void sent.push({ to, body: 'interactive' }),
+    lookupPayment: async () => ({}),
   };
   const ctx: BotCtx = {
     db, menu, wa, outlets: JSON.parse(readFileSync('data/outlets.json', 'utf8')), owner: cfg.owner,
     presenter: createListPresenter(wa, menu, () => new Set()), nlu: async () => null,
     payments: { createLink: async () => ({ id: 'plink_1', url: 'u', status: 'created' }), fetchLink: async (id) => ({ id, url: '', status: 'created' }), cancelLink: async (id) => ({ id, url: '', status: 'cancelled' }) },
+    waPaymentConfig: null,
     linkMinutes: 20, openHours: '24h', timeZone: 'Asia/Kolkata',
   };
   return { app: buildApp(cfg, ctx), db, sent };

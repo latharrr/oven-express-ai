@@ -22,6 +22,8 @@ function harness(nluResult: Parsed | null = null) {
     sendButtons: async (to, body, b) => void sent.push({ to, kind: 'buttons', body, ids: b.map((x) => x.id) }),
     sendList: async (to, body, _b, sections) => void sent.push({ to, kind: 'list', body, ids: sections.flatMap((s) => s.rows.map((r) => r.id)) }),
     sendTemplate: async (to, name, _l, p) => void sent.push({ to, kind: 'template', body: `${name}:${p.join('|')}`, ids: [] }),
+    sendInteractive: async () => { throw new Error('not used'); },
+    lookupPayment: async () => ({}),
   };
   const links: any[] = [];
   const cancelled: string[] = [];
@@ -36,6 +38,7 @@ function harness(nluResult: Parsed | null = null) {
       fetchLink: async (id) => ({ id, url: '', status: 'created' }),
       cancelLink: async (id) => (cancelled.push(id), { id, url: '', status: 'cancelled' }),
     },
+    waPaymentConfig: null,
     linkMinutes: 20, openHours: '11:00-23:00', timeZone: 'Asia/Kolkata', now: () => OPEN,
   };
   const say = async (m: Inbound | string) => {

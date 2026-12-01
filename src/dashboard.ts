@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { readFileSync } from 'node:fs';
 import type { Config } from './config.ts';
-import type { BotCtx } from './bot.ts';
+import { cancelPaymentRequest, type BotCtx } from './bot.ts';
 import { lastInboundAt, setSoldOut, soldOut } from './db.ts';
 import { priceLabel, type MenuNode } from './menu.ts';
-import { getOrder, listOrders, logEvent, transition, OWNER_STATUSES, type Status } from './orders.ts';
+import { getOrder, listOrders, logEvent, paymentKind, transition, OWNER_STATUSES, type Status } from './orders.ts';
 import { notifyStatus } from './notify.ts';
 import { inWindow } from './whatsapp.ts';
 import { makeSessionToken, validSessionToken, verifyPassword, SESSION_MS } from './auth.ts';
@@ -49,6 +49,10 @@ export function registerDashboard(app: FastifyInstance, cfg: Config, ctx: BotCtx
       ...o,
       items: JSON.parse(o.items),
       canMessage: inWindow(lastInboundAt(ctx.db, o.phone), now),
+      paymentKind: paymentKind(ctx.db, o.payment_link_id),
+      paymentFailed:
+        o.status === 'awaiting_payment' &&
+        !!ctx.db.prepare("SELECT 1 FROM order_events WHERE order_id = ? AND type = 'payment_failed' AND json_extract(data, '$.ref') = ?").get(o.id, o.payment_link_id),
     }));
     const handoffs = (ctx.db.prepare('SELECT phone, session, last_inbound_at FROM customers').all() as { phone: string; session: string; last_inbound_at: number }[])
       .filter((c) => (JSON.parse(c.session).humanUntil ?? 0) > now)
@@ -66,9 +70,7 @@ export function registerDashboard(app: FastifyInstance, cfg: Config, ctx: BotCtx
     if (!before) return reply.code(404).send({ error: 'No such order' });
     const after = transition(ctx.db, id, status, 'owner', status === 'cancelled' ? { cancel_reason: cleanReason } : {});
     if (!after) return reply.code(409).send({ error: `Can't move ${before.number} from ${before.status} to ${status}` });
-    if (status === 'cancelled' && before.status === 'awaiting_payment' && before.payment_link_id) {
-      await ctx.payments.cancelLink(before.payment_link_id).catch((err) => logEvent(ctx.db, id, 'link_cancel_failed', { error: String(err) }));
-    }
+    if (status === 'cancelled') await cancelPaymentRequest(ctx, before);
     await notifyStatus(ctx, after);
     return { ok: true, order: after, refundNeeded: status === 'cancelled' && !!after.paid_at };
   });

@@ -134,6 +134,8 @@ if ($('#orders')) {
       el('div', { class: 'row top' },
         el('strong', { class: 'num' }, o.number),
         el('span', { class: `pill ${paid ? 'ok' : 'warn'}` }, paid ? 'Paid' : 'Unpaid'),
+        o.paymentFailed ? el('span', { class: 'pill warn' }, 'Payment failed, retry sent') : null,
+        o.paymentKind ? el('span', { class: 'pill' }, o.paymentKind === 'wa' ? 'WhatsApp pay' : 'Pay link') : null,
         el('span', { class: 'pill' }, LABEL[o.status] || o.status),
         el('span', { class: 'muted small' }, time(o.created_at)),
       ),

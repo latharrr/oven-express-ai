@@ -3,7 +3,8 @@ import { getSession, saveSession, soldOut, type DB } from './db.ts';
 import { isOpen } from './hours.ts';
 import { type Menu, type MenuItem, priceLabel, titleCase, menuForModel } from './menu.ts';
 import { mentionsMoney, type Nlu, type Parsed } from './nlu.ts';
-import { activeOrderFor, attachPaymentLink, createOrder, getOrder, logEvent, transition, type Order } from './orders.ts';
+import { activeOrderFor, attachPaymentLink, createOrder, getOrder, logEvent, paymentAttempts, paymentKind, transition, type Order } from './orders.ts';
+import { buildOrderDetails, buildOrderStatus, referenceId } from './wapay.ts';
 import { alertOwner, outletName, type NotifyCtx, type Outlet } from './notify.ts';
 import type { MenuPresenter } from './presenter.ts';
 import type { Payments } from './razorpay.ts';
@@ -16,6 +17,7 @@ export interface BotCtx extends NotifyCtx {
   presenter: MenuPresenter;
   nlu: Nlu;
   payments: Payments;
+  waPaymentConfig: string | null; // WhatsApp in-chat payments on when set
   linkMinutes: number;
   openHours: string;
   timeZone: string;
@@ -75,6 +77,7 @@ async function route(ctx: BotCtx, phone: string, msg: Inbound, s: Session, now: 
   if (msg.kind === 'other') return wa.sendText(phone, 'Please type your order or tap the menu. I can only read text and taps here.');
 
   if (id.startsWith('newlink:')) return newLink(ctx, phone, s, Number(id.slice(8)));
+  if (id.startsWith('paylink:')) return newLink(ctx, phone, s, Number(id.slice(8)), true);
   if (id.startsWith('cancelorder:')) return customerCancel(ctx, phone, s, Number(id.slice(12)));
   if (id === 'human' || /^(talk to (a )?(person|human)|human|agent)$/i.test(text)) return handoff(ctx, phone, s, now);
 
@@ -383,15 +386,47 @@ async function placeOrder(ctx: BotCtx, phone: string, s: Session, now: number) {
     lines: priced.lines, subtotal: priced.subtotal, deliveryFee: priced.deliveryFee, total: priced.total,
   });
   Object.assign(s, { cart: [], pending: [], step: 'payment', orderId: order.id });
+  return sendPayment(ctx, phone, order, now);
+}
+
+// In-chat WhatsApp payment first (when WA_PAYMENT_CONFIG is set and the outlet address is filled in),
+// Razorpay payment link if that is off or the send fails.
+async function sendPayment(ctx: BotCtx, phone: string, order: Order, now: number, forceLink = false) {
+  const expiresAt = now + ctx.linkMinutes * 60_000;
+  const outletInfo = ctx.outlets.find((o) => o.id === order.outlet_id);
+  if (!forceLink && ctx.waPaymentConfig && outletInfo?.address) {
+    const ref = referenceId(order.number, paymentAttempts(ctx.db, order.id) + 1);
+    try {
+      await ctx.wa.sendInteractive(
+        phone,
+        buildOrderDetails({
+          referenceId: ref,
+          configName: ctx.waPaymentConfig,
+          orderId: order.id,
+          orderNumber: order.number,
+          outletName: outletInfo.name,
+          importer: outletInfo.address,
+          lines: JSON.parse(order.items),
+          subtotal: order.subtotal,
+          deliveryFee: order.delivery_fee,
+          total: order.total,
+          expiresAt: Math.floor(expiresAt / 1000),
+        }),
+      );
+      if (attachPaymentLink(ctx.db, order.id, { id: ref, url: null, amountPaise: order.total * 100, expiresAt, kind: 'wa' })) return;
+      logEvent(ctx.db, order.id, 'order_details_unrecorded', { ref });
+    } catch (err) {
+      logEvent(ctx.db, order.id, 'order_details_failed', { ref, error: String(err) }); // fall through to a link
+    }
+  }
   return sendPaymentLink(ctx, phone, order, now);
 }
 
 async function sendPaymentLink(ctx: BotCtx, phone: string, order: Order, now: number) {
-  const attempt = (ctx.db.prepare('SELECT COUNT(*) n FROM payment_links WHERE order_id = ?').get(order.id) as { n: number }).n + 1;
   try {
     const link = await ctx.payments.createLink({
       amountPaise: order.total * 100,
-      referenceId: `${order.number}-${attempt}`,
+      referenceId: referenceId(order.number, paymentAttempts(ctx.db, order.id) + 1),
       description: `Oven Xpress order ${order.number}`,
       name: order.name,
       phone,
@@ -417,22 +452,45 @@ function paymentReminder(ctx: BotCtx, phone: string, o: Order) {
       { id: 'human', title: 'Talk to a person' },
     ]);
   }
+  if (o.status === 'awaiting_payment') {
+    return ctx.wa.sendButtons(phone, `Order *${o.number}* is waiting for payment of *₹${o.total}*. Tap *Review and pay* in the order message above, or pay by link.`, [
+      { id: `paylink:${o.id}`, title: 'Pay by link' },
+      { id: `cancelorder:${o.id}`, title: 'Cancel order' },
+    ]);
+  }
   return ctx.wa.sendButtons(phone, `Order *${o.number}* (₹${o.total}) is not paid yet.`, [
     { id: `newlink:${o.id}`, title: 'New payment link' },
     { id: `cancelorder:${o.id}`, title: 'Cancel order' },
   ]);
 }
 
-async function newLink(ctx: BotCtx, phone: string, s: Session, orderId: number) {
+// newlink: fresh payment request (in-chat first) for placed/expired orders.
+// paylink: Razorpay link now, also allowed while an in-chat request is still open.
+async function newLink(ctx: BotCtx, phone: string, s: Session, orderId: number, forceLink = false) {
   const o = getOrder(ctx.db, orderId);
   if (!o || o.phone !== phone) return ctx.wa.sendText(phone, 'I could not find that order.');
-  if (o.status === 'awaiting_payment') return paymentReminder(ctx, phone, o);
-  if (o.status !== 'placed' && o.status !== 'expired') return ctx.wa.sendText(phone, `Order *${o.number}* is ${o.status.replace(/_/g, ' ')}.`);
+  const payable = forceLink ? ['placed', 'awaiting_payment', 'expired'] : ['placed', 'expired'];
+  if (!payable.includes(o.status)) {
+    if (o.status === 'awaiting_payment') return paymentReminder(ctx, phone, o);
+    return ctx.wa.sendText(phone, `Order *${o.number}* is ${o.status.replace(/_/g, ' ')}.`);
+  }
   const now = ctx.now?.() ?? Date.now();
   if (!isOpen(ctx.openHours, ctx.timeZone, new Date(now))) return ctx.wa.sendText(phone, `Sorry, we're closed now. We take orders ${ctx.openHours} (IST).`);
   s.step = 'payment';
   s.orderId = o.id;
-  return sendPaymentLink(ctx, phone, o, now);
+  return sendPayment(ctx, phone, o, now, forceLink);
+}
+
+// Stop an unpaid request from being paid after cancel. If this fails, a late payment is flagged to the owner.
+export async function cancelPaymentRequest(ctx: Pick<BotCtx, 'db' | 'wa' | 'payments'>, o: Order) {
+  if (o.status !== 'awaiting_payment' || !o.payment_link_id) return;
+  const kind = paymentKind(ctx.db, o.payment_link_id);
+  try {
+    if (kind === 'wa') await ctx.wa.sendInteractive(o.phone, buildOrderStatus(o.payment_link_id, 'canceled', `Order ${o.number} was cancelled.`));
+    else await ctx.payments.cancelLink(o.payment_link_id);
+  } catch (err) {
+    logEvent(ctx.db, o.id, 'payment_cancel_failed', { kind, error: String(err) });
+  }
 }
 
 async function customerCancel(ctx: BotCtx, phone: string, s: Session, orderId: number) {
@@ -442,7 +500,6 @@ async function customerCancel(ctx: BotCtx, phone: string, s: Session, orderId: n
   const done = ['placed', 'awaiting_payment', 'expired'].includes(o.status) && transition(ctx.db, o.id, 'cancelled', 'customer', { cancel_reason: 'cancelled by customer' });
   if (!done) return ctx.wa.sendButtons(phone, `Order *${o.number}* is ${o.status.replace(/_/g, ' ')} and can't be cancelled here.`, [{ id: 'human', title: 'Talk to a person' }]);
   if (s.orderId === o.id) Object.assign(s, { step: 'ordering', orderId: null });
-  // Kill the live link so it can't be paid after cancel. If this fails, a late payment is flagged to the owner.
-  if (o.status === 'awaiting_payment' && o.payment_link_id) await ctx.payments.cancelLink(o.payment_link_id).catch((err) => logEvent(ctx.db, o.id, 'link_cancel_failed', { error: String(err) }));
+  await cancelPaymentRequest(ctx, o);
   return ctx.wa.sendButtons(phone, `Order *${o.number}* cancelled. Nothing was charged.`, [{ id: 'menu', title: 'See menu' }]);
 }

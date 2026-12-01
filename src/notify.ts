@@ -1,6 +1,7 @@
 import type { DB } from './db.ts';
 import { lastInboundAt, getSession, saveSession } from './db.ts';
-import { logEvent, type Order, type PaymentOutcome } from './orders.ts';
+import { logEvent, paymentKind, type Order, type PaymentOutcome } from './orders.ts';
+import { buildOrderStatus, type OutletAddress, type WaOrderStatus } from './wapay.ts';
 import { inWindow, type WhatsApp } from './whatsapp.ts';
 
 export interface Outlet {
@@ -8,6 +9,7 @@ export interface Outlet {
   name: string;
   pickup: boolean;
   delivery: { area: string; fee: number; ask: string } | null;
+  address?: OutletAddress | null; // needed for WhatsApp in-chat payments (importer_address)
 }
 export interface NotifyCtx {
   db: DB;
@@ -66,6 +68,25 @@ export async function notifyStatus(ctx: NotifyCtx, o: Order) {
   } catch (err) {
     logEvent(ctx.db, o.id, 'notify_failed', { status: o.status, error: String(err) });
   }
+  // Paid in WhatsApp: keep the in-chat order card in step (Meta wants order_status for order updates).
+  const waStatus: Partial<Record<Order['status'], WaOrderStatus>> = { paid: 'processing', delivered: 'completed' };
+  const next = waStatus[o.status];
+  if (next && o.paid_at && paymentKind(ctx.db, o.payment_link_id) === 'wa') {
+    await ctx.wa
+      .sendInteractive(o.phone, buildOrderStatus(o.payment_link_id!, next, text))
+      .catch((err) => logEvent(ctx.db, o.id, 'order_status_failed', { status: next, error: String(err) }));
+  }
+}
+
+export async function paymentFailed(ctx: NotifyCtx, o: Order) {
+  if (!inWindow(lastInboundAt(ctx.db, o.phone))) return logEvent(ctx.db, o.id, 'notify_skipped', { status: 'payment_failed' });
+  const how = o.payment_link_url ? `open the link again:\n${o.payment_link_url}` : 'tap *Review and pay* in the order message again';
+  await ctx.wa
+    .sendButtons(o.phone, `Payment for order *${o.number}* didn't go through. Nothing was charged. To try again, ${how}, or pay by link.`, [
+      { id: `paylink:${o.id}`, title: 'Pay by link' },
+      { id: `cancelorder:${o.id}`, title: 'Cancel order' },
+    ])
+    .catch((err) => logEvent(ctx.db, o.id, 'notify_failed', { status: 'payment_failed', error: String(err) }));
 }
 
 export async function afterPayment(ctx: NotifyCtx, outcome: PaymentOutcome, o: Order | null) {
@@ -79,6 +100,8 @@ export async function afterPayment(ctx: NotifyCtx, outcome: PaymentOutcome, o: O
     await alertOwner(ctx, `New paid order ${o.number} ₹${o.total} | ${o.name} +${o.phone} | ${where} | ${items}`);
   } else if (outcome === 'expired') {
     await notifyStatus(ctx, o);
+  } else if (outcome === 'failed') {
+    await paymentFailed(ctx, o);
   } else if (outcome === 'paid_twice' || outcome === 'paid_after_cancel' || outcome === 'amount_mismatch') {
     await alertOwner(ctx, `Check payment for ${o.number} (+${o.phone}): ${outcome.replace(/_/g, ' ')}. A refund may be needed.`);
   }

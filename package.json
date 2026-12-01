@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node src/server.ts",
     "dev": "node --watch --env-file=.env src/server.ts",
-    "test": "node --test test/*.test.ts",
+    "test": "LOG_LEVEL=silent node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "hash-password": "node src/hash-password.ts"
   },

@@ -11,6 +11,7 @@ import { createNlu } from './nlu.ts';
 import { createListPresenter } from './presenter.ts';
 import { handleInbound, type BotCtx, type Inbound } from './bot.ts';
 import { applyPaymentEvent } from './orders.ts';
+import { parsePaymentStatus, lookupOutcome } from './wapay.ts';
 import { afterPayment } from './notify.ts';
 import { validMetaSignature, validRazorpaySignature } from './signature.ts';
 import { registerDashboard } from './dashboard.ts';
@@ -22,7 +23,12 @@ declare module 'fastify' {
 }
 
 export function buildApp(cfg: Config, ctx: BotCtx): FastifyInstance {
-  const app = Fastify({ logger: { level: 'info' }, bodyLimit: 1_000_000, trustProxy: cfg.trustProxy });
+  const app = Fastify({
+    // Query strings are dropped from logs: the Meta handshake carries the verify token there.
+    logger: { level: process.env.LOG_LEVEL ?? 'info', serializers: { req: (req) => ({ method: req.method, url: req.url.split('?')[0], ip: req.ip }) } },
+    bodyLimit: 1_000_000,
+    trustProxy: cfg.trustProxy,
+  });
 
   // Keep the raw bytes: both webhook signatures are computed over them.
   app.removeContentTypeParser(['application/json', 'text/plain']);
@@ -64,7 +70,17 @@ export function buildApp(cfg: Config, ctx: BotCtx): FastifyInstance {
       for (const change of entry?.changes ?? []) {
         const value = change?.value;
         if (value?.metadata?.phone_number_id !== cfg.wa.phoneNumberId) continue;
-        for (const st of value.statuses ?? []) if (st.status === 'failed') app.log.warn({ to: st.recipient_id, errors: st.errors }, 'whatsapp delivery failed');
+        for (const st of value.statuses ?? []) {
+          if (st?.type === 'payment') {
+            // In-chat payment update. Applied before we ack, so a DB error makes Meta retry.
+            const signal = parsePaymentStatus(st);
+            if (!signal) continue;
+            const phone = typeof st.recipient_id === 'string' ? st.recipient_id : null;
+            const res = applyPaymentEvent(ctx.db, { ...signal, source: 'whatsapp', phone });
+            app.log.info({ ref: signal.linkId, type: signal.type, outcome: res.outcome, order: res.order?.number }, 'whatsapp payment');
+            afterPayment(ctx, res.outcome, res.order).catch((err) => app.log.error({ err }, 'after payment failed'));
+          } else if (st?.status === 'failed') app.log.warn({ to: st.recipient_id, errors: st.errors }, 'whatsapp delivery failed');
+        }
         for (const m of value.messages ?? []) {
           const phone = String(m?.from ?? '');
           if (!/^\d{8,15}$/.test(phone) || typeof m.id !== 'string') continue;
@@ -112,28 +128,33 @@ export function buildApp(cfg: Config, ctx: BotCtx): FastifyInstance {
 }
 
 // Backup for missed webhooks: ask Razorpay about links that should have expired.
-export function startSweeper(ctx: BotCtx, log: FastifyInstance['log']) {
-  const run = async () => {
-    const due = ctx.db.prepare("SELECT id, payment_link_id FROM orders WHERE status = 'awaiting_payment' AND expires_at < ?").all(Date.now() - 60_000) as { id: number; payment_link_id: string }[];
-    for (const o of due) {
-      try {
-        const link = await ctx.payments.fetchLink(o.payment_link_id);
-        if (link.status !== 'paid' && link.status !== 'expired' && link.status !== 'cancelled') continue;
-        const res = applyPaymentEvent(ctx.db, {
-          eventId: `sweep:${link.id}:${link.status}`,
-          type: link.status === 'paid' ? 'payment_link.paid' : 'payment_link.expired',
-          linkId: link.id,
-          paymentId: link.paymentId,
-          amountPaidPaise: link.amountPaidPaise,
-        });
-        await afterPayment(ctx, res.outcome, res.order);
-      } catch (err) {
-        log.error({ err, order: o.id }, 'sweep failed');
+export async function sweepOnce(ctx: BotCtx, log: Pick<FastifyInstance['log'], 'error'>) {
+  const due = ctx.db
+    .prepare(`SELECT o.id, o.payment_link_id ref, l.kind FROM orders o JOIN payment_links l ON l.id = o.payment_link_id
+      WHERE o.status = 'awaiting_payment' AND o.expires_at < ?`)
+    .all(Date.now() - 60_000) as { id: number; ref: string; kind: 'link' | 'wa' }[];
+  for (const o of due) {
+    try {
+      let ev: Parameters<typeof applyPaymentEvent>[1] | null = null;
+      if (o.kind === 'wa') {
+        if (!ctx.waPaymentConfig) continue;
+        const found = lookupOutcome(await ctx.wa.lookupPayment(ctx.waPaymentConfig, o.ref));
+        if (found?.status === 'captured') ev = { eventId: `sweep:${o.ref}:captured`, type: 'payment_link.paid', linkId: o.ref, paymentId: found.paymentId, amountPaidPaise: found.amountPaise, source: 'sweep' };
+        else if (found?.status === 'pending') ev = { eventId: `sweep:${o.ref}:expired`, type: 'payment_link.expired', linkId: o.ref, source: 'sweep' };
+      } else {
+        const link = await ctx.payments.fetchLink(o.ref);
+        if (link.status === 'paid') ev = { eventId: `sweep:${link.id}:paid`, type: 'payment_link.paid', linkId: link.id, paymentId: link.paymentId, amountPaidPaise: link.amountPaidPaise, source: 'sweep' };
+        else if (link.status === 'expired' || link.status === 'cancelled') ev = { eventId: `sweep:${link.id}:${link.status}`, type: 'payment_link.expired', linkId: link.id, source: 'sweep' };
       }
+      if (!ev) continue;
+      const res = applyPaymentEvent(ctx.db, ev);
+      await afterPayment(ctx, res.outcome, res.order);
+    } catch (err) {
+      log.error({ err, order: o.id }, 'sweep failed');
     }
-  };
-  return setInterval(run, 60_000);
+  }
 }
+export const startSweeper = (ctx: BotCtx, log: FastifyInstance['log']) => setInterval(() => void sweepOnce(ctx, log), 60_000);
 
 if (import.meta.main) {
   const cfg = loadConfig();
@@ -147,6 +168,7 @@ if (import.meta.main) {
     presenter: createListPresenter(wa, menu, () => soldOut(db)),
     nlu: createNlu(cfg.claudeModel),
     payments: createRazorpay(cfg.razorpay),
+    waPaymentConfig: cfg.wa.paymentConfig,
     linkMinutes: cfg.razorpay.linkMinutes,
     openHours: cfg.openHours,
     timeZone: cfg.timeZone,
@@ -154,5 +176,6 @@ if (import.meta.main) {
   const app = buildApp(cfg, ctx);
   startSweeper(ctx, app.log);
   await app.listen({ port: cfg.port, host: '0.0.0.0' });
-  app.log.info(`payments ${cfg.razorpay.live ? 'LIVE' : 'TEST'} mode, ${menu.items.size} menu items`);
+  app.log.info(`payments ${cfg.razorpay.live ? 'LIVE' : 'TEST'} mode, ${menu.items.size} menu items, in-chat WhatsApp pay ${cfg.wa.paymentConfig ? 'on' : 'off'}`);
+  for (const o of ctx.outlets) if (cfg.wa.paymentConfig && !o.address) app.log.warn(`outlet ${o.id} has no address in data/outlets.json: it will use payment links, not in-chat pay`);
 }
