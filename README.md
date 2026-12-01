@@ -2,7 +2,7 @@
 
 WhatsApp ordering bot and owner dashboard for Oven Xpress (since 2008). It's one Node process with one SQLite file and one `.env`, and it doesn't depend on any other project.
 
-- **Customers** say hi on WhatsApp, pick the outlet (BH11 for now), browse the menu as list messages or type their order ("2 margherita family and one oreo krusher"), choose pickup or delivery inside BH11, confirm, and pay with a Razorpay link. After that they get status updates.
+- **Customers** say hi on WhatsApp, pick the outlet (BH11 for now), browse the menu as list messages or type their order ("2 margherita family and one oreo krusher"), choose pickup or delivery inside BH11, confirm, and pay inside WhatsApp (Review and pay) or, as a fallback, with a Razorpay link. After that they get status updates.
 - **The owner** logs in to `/admin` on a phone. The dashboard shows orders newest first, with buttons for Preparing, Ready for pickup, Out for delivery, Delivered and Cancel (with a reason). It also has a message box (only within WhatsApp's 24-hour window), a sound alert for new paid orders, sold-out toggles, and a WhatsApp alert to `OWNER_PHONE`.
 
 The original build brief is in [`docs/BUILD_PROMPT.md`](docs/BUILD_PROMPT.md).
@@ -15,7 +15,7 @@ The original build brief is in [`docs/BUILD_PROMPT.md`](docs/BUILD_PROMPT.md).
 | Cart, totals, payment amount | Code (`src/cart.ts`). Prices are recomputed from the menu at every step. |
 | Understanding free text | Claude Haiku (`src/nlu.ts`). It sees menu ids and names (no prices) and the cart, and returns JSON intents with a 400-token cap. Any item id it returns that isn't on the menu is dropped, and any model text that mentions money is thrown away. |
 | Conversation flow | A state machine in code (`src/bot.ts`). Taps never call Claude. |
-| Paid or not | Only a Razorpay webhook with a valid signature and the exact amount, or the backup sweeper asking Razorpay directly. Never the customer's word. |
+| Paid or not | Only a signed webhook with the exact amount (WhatsApp payment status or Razorpay `payment_link.paid`), or the backup sweeper asking Meta or Razorpay directly. Whichever arrives first marks the order paid; any later one is a no-op or an owner refund alert. Never the customer's word. |
 
 Order states: `placed → awaiting_payment → paid → preparing → ready (pickup) | out_for_delivery (delivery) → delivered`, plus `expired` (link timed out, a new link is allowed) and `cancelled`. Moves are guarded in `src/orders.ts`, and every change is written to `order_events`.
 
@@ -61,7 +61,42 @@ Meta and Razorpay need a public HTTPS URL for webhooks. For local testing, use a
 
 **Going live (the owner's decision):** create live keys and a live-mode webhook with the same URL and events, then set `PAYMENTS_LIVE=true` with the `rzp_live_` keys. The app refuses to start if the keys don't match the flag.
 
-## 3. Menu, outlets, hours
+## 3. Pay inside WhatsApp (WhatsApp Payments API, India)
+
+When `WA_PAYMENT_CONFIG` is set, **Confirm & pay** sends an in-chat order card (`order_details`, "Review and pay"), and the customer pays without leaving WhatsApp. Razorpay processes the payment as the payment gateway.
+
+What the code does:
+- Each payment request gets a reference id `OX1001-1`, `OX1001-2` and so on. It's unique per message, as Meta requires.
+- The card's items, quantities, subtotal, delivery and total all come from the priced cart. Tax is sent as ₹0 with "Included in prices", because menu prices are tax-inclusive.
+- **Fallback.** The bot sends a normal Razorpay link instead when `WA_PAYMENT_CONFIG` is empty, when the outlet has no `address` in `data/outlets.json`, or when Meta rejects the card for any reason.
+- **Payment updates** arrive on the same `/webhooks/whatsapp` URL, as `statuses[]` entries with `type: "payment"`.
+  - Captured and success: the order is paid, and the usual "being prepared" message and dashboard alert go out. The in-chat card is also moved to *processing*, and later to *completed*.
+  - Failed attempt: the order stays open, and the customer gets one short "didn't go through" message with **Pay by link** and **Cancel order** buttons. The dashboard shows "Payment failed".
+  - Each update is checked against a real pending order: the reference id, the customer's phone and the exact amount in INR. Repeats are ignored.
+- **Expiry.** The card expires after `PAYMENT_LINK_MINUTES`. The sweeper then checks Meta's payment lookup API, marks the order paid if it was, or expired with a "New payment link" button.
+- **Cancel.** Cancelling an unpaid order sends a *canceled* order status, so the card can't be paid any more.
+
+**What you must do outside the code (one time):**
+1. **Meta checks** (from Meta's payments checklist):
+   - The business is verified in Meta Business Manager.
+   - The WhatsApp number shows the verified badge.
+   - The business is on a messaging tier of at least 1K a day.
+   - Customer support contact details are in the WhatsApp business profile.
+2. **Razorpay account.** It must be fully activated (KYC done). In-chat payments settle into the same Razorpay account and settlement schedule.
+3. **Link Razorpay in WhatsApp Manager** (Meta Business Suite):
+   1. Go to **Payment configuration / Direct Pay Method → Create**.
+   2. Pick **Payment Gateway → Razorpay** and give it a name, for example `oven-razorpay`.
+   3. When it redirects you to Razorpay, log in and allow Meta to request payments.
+4. **Env.** Put the exact configuration name in `WA_PAYMENT_CONFIG`.
+5. **Outlet address.** Fill in the outlet's address in `data/outlets.json`. Meta needs it on every item when no catalog is used:
+   ```json
+   "address": { "address_line1": "…", "city": "…", "zone_code": "PB", "postal_code": "144411", "country_code": "IN" }
+   ```
+   Use the outlet's real address. The values above only show the format.
+6. **Webhook.** Make sure the Meta webhook is subscribed to **messages**. That subscription carries payment updates, so no new webhook or new Razorpay webhook is needed.
+7. **Test.** Pay for a small real order from your own phone, then check that the dashboard shows it as paid. Neither Razorpay's nor Meta's docs say whether in-chat payments have a test mode. If they don't, this test uses real money; refund it from Razorpay.
+
+## 4. Menu, outlets, hours
 
 - **Menu:** `data/menu.json`, exactly as the owner verified it. Item ids come from category and name (`pizza.margherita`), so renaming an item changes its id. Names like `Dal Makhni + Rice/Butter Naan/3 Tandoori Butter Roti` or `Manchurian Dry/Gravy` make the bot ask the customer to choose. The price doesn't change. Restart after editing.
 - **Photos (phase 2):** add `"image": "https://…"` to any item. The loader already reads it.
@@ -69,7 +104,7 @@ Meta and Razorpay need a public HTTPS URL for webhooks. For local testing, use a
 - **Sold out:** the dashboard's Menu tab. It applies right away, with no restart.
 - **Hours:** `OPEN_HOURS` in IST. Outside these hours the bot replies that it's closed and shows the status of any active order.
 
-## 4. Deploy (when you decide to)
+## 5. Deploy (when you decide to)
 
 Nothing is deployed yet. One container needs a persistent volume for the SQLite file and HTTPS in front of it.
 
@@ -95,6 +130,8 @@ The menu reaches customers through the `MenuPresenter` interface (`src/presenter
 4. In `server.ts`, map inbound `order` messages (`product_items[].product_retailer_id`, `quantity`) to cart lines, re-priced from `menu.json`, then continue the same checkout.
 
 ## Known limits
+
+- In-chat payments. Meta's docs don't say whether a ₹0 tax line or a retry on the same card after a failed attempt is accepted. If Meta rejects the card, customers automatically get a Razorpay link instead, and the order's event log (`order_events` table) records `order_details_failed` with Meta's reason.
 
 - Fixed bot text is English. Claude's replies and clarifying questions switch to Hinglish when the customer writes Hinglish.
 - Status updates to a customer are skipped and logged (`notify_skipped`) if they haven't written in 24 hours.
