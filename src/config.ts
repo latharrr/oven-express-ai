@@ -19,6 +19,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       appSecret: req('WA_APP_SECRET'),
       verifyToken: req('WA_VERIFY_TOKEN'),
       apiVersion: env.WA_API_VERSION ?? 'v23.0',
+      // Payment configuration name from WhatsApp Manager (Razorpay linked). Empty = Razorpay links only.
+      paymentConfig: env.WA_PAYMENT_CONFIG?.trim() || null,
     },
     owner: {
       phone: req('OWNER_PHONE').replace(/\D/g, ''),
@@ -46,6 +48,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     throw new Error(`PAYMENTS_LIVE=${live} needs a ${prefix} key`);
   }
   if (cfg.owner.sessionSecret.length < 32) throw new Error('SESSION_SECRET must be 32+ chars');
+  if (cfg.wa.paymentConfig && cfg.wa.paymentConfig.length > 60) throw new Error('WA_PAYMENT_CONFIG must be 60 characters or less');
   if (cfg.razorpay.linkMinutes < 15) throw new Error('PAYMENT_LINK_MINUTES must be >= 15 (Razorpay minimum)');
   return cfg;
 }

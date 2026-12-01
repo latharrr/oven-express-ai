@@ -98,40 +98,73 @@ export function transition(db: DB, id: number, to: Status, by: string, patch: Pa
   })();
 }
 
-export function attachPaymentLink(db: DB, orderId: number, link: { id: string; url: string; amountPaise: number; expiresAt: number }): Order | null {
+export type PaymentKind = 'link' | 'wa'; // Razorpay payment link, or WhatsApp in-chat order_details
+
+// Records a payment request (link id or WhatsApp reference id) as the order's current one.
+// From placed/expired this moves the order to awaiting_payment; from awaiting_payment it swaps the
+// current request (a retry), and the older one still counts if it gets paid.
+export function attachPaymentLink(
+  db: DB,
+  orderId: number,
+  link: { id: string; url: string | null; amountPaise: number; expiresAt: number; kind?: PaymentKind },
+): Order | null {
   return db.transaction(() => {
-    const order = transition(db, orderId, 'awaiting_payment', 'system', {
-      payment_link_id: link.id,
-      payment_link_url: link.url,
-      expires_at: link.expiresAt,
-    });
-    if (order) db.prepare('INSERT INTO payment_links (id, order_id, amount_paise, created_at) VALUES (?, ?, ?, ?)').run(link.id, orderId, link.amountPaise, Date.now());
+    const kind = link.kind ?? 'link';
+    const patch = { payment_link_id: link.id, payment_link_url: link.url, expires_at: link.expiresAt };
+    const cur = getOrder(db, orderId);
+    if (!cur) return null;
+    let order: Order | null;
+    if (cur.status === 'awaiting_payment') {
+      db.prepare("UPDATE orders SET payment_link_id = @payment_link_id, payment_link_url = @payment_link_url, expires_at = @expires_at, updated_at = @now WHERE id = @id AND status = 'awaiting_payment'")
+        .run({ ...patch, now: Date.now(), id: orderId });
+      logEvent(db, orderId, 'payment_request', { kind, id: link.id });
+      order = getOrder(db, orderId)!;
+    } else order = transition(db, orderId, 'awaiting_payment', 'system', patch);
+    if (order) db.prepare('INSERT INTO payment_links (id, order_id, amount_paise, kind, created_at) VALUES (?, ?, ?, ?, ?)').run(link.id, orderId, link.amountPaise, kind, Date.now());
     return order;
   })();
 }
 
-export type PaymentOutcome = 'paid' | 'expired' | 'duplicate_event' | 'already_paid' | 'paid_twice' | 'paid_after_cancel' | 'amount_mismatch' | 'unknown_link' | 'ignored';
+export const paymentKind = (db: DB, id: string | null) =>
+  id ? ((db.prepare('SELECT kind FROM payment_links WHERE id = ?').get(id) as { kind: PaymentKind } | undefined)?.kind ?? null) : null;
+
+export const paymentAttempts = (db: DB, orderId: number) =>
+  (db.prepare('SELECT COUNT(*) n FROM payment_links WHERE order_id = ?').get(orderId) as { n: number }).n;
+
+export type PaymentOutcome = 'paid' | 'expired' | 'failed' | 'duplicate_event' | 'already_paid' | 'paid_twice' | 'paid_after_cancel' | 'amount_mismatch' | 'unknown_link' | 'ignored';
 
 export interface PaymentEvent {
   eventId: string;
-  type: 'payment_link.paid' | 'payment_link.expired' | string;
+  type: 'payment_link.paid' | 'payment_link.expired' | 'payment.failed' | string;
   linkId: string;
   paymentId?: string | null;
   amountPaidPaise?: number | null;
+  source?: 'razorpay' | 'whatsapp' | 'sweep';
+  phone?: string | null; // customer phone from the WhatsApp payment webhook, checked against the order
 }
 
-// Runs once per Razorpay event id. Only a verified, matching payment moves an order to paid.
+// Runs once per event id (Razorpay webhook, WhatsApp payment webhook, or the sweeper).
+// Whichever signal arrives first marks the order paid; later ones are no-ops or owner alerts. Only a verified, matching payment moves an order to paid.
 export function applyPaymentEvent(db: DB, ev: PaymentEvent): { outcome: PaymentOutcome; order: Order | null } {
   return db.transaction(() => {
-    if (!claimEvent(db, 'razorpay', ev.eventId)) return { outcome: 'duplicate_event' as const, order: null };
+    if (!claimEvent(db, ev.source ?? 'razorpay', ev.eventId)) return { outcome: 'duplicate_event' as const, order: null };
     const link = db.prepare('SELECT * FROM payment_links WHERE id = ?').get(ev.linkId) as { order_id: number; amount_paise: number } | undefined;
     if (!link) return { outcome: 'unknown_link' as const, order: null };
     const order = getOrder(db, link.order_id)!;
     const current = order.payment_link_id === ev.linkId;
+    if (ev.phone && ev.phone !== order.phone) {
+      logEvent(db, order.id, 'payment_phone_mismatch', { ref: ev.linkId });
+      return { outcome: 'unknown_link' as const, order: null };
+    }
 
     if (ev.type === 'payment_link.expired') {
       if (!current || order.status !== 'awaiting_payment') return { outcome: 'ignored' as const, order };
       return { outcome: 'expired' as const, order: transition(db, order.id, 'expired', 'razorpay') };
+    }
+    if (ev.type === 'payment.failed') {
+      if (!current || order.status !== 'awaiting_payment') return { outcome: 'ignored' as const, order };
+      logEvent(db, order.id, 'payment_failed', { ref: ev.linkId });
+      return { outcome: 'failed' as const, order };
     }
     if (ev.type !== 'payment_link.paid') return { outcome: 'ignored' as const, order };
 

@@ -57,6 +57,8 @@ export function openDb(file: string): DB {
     );
     CREATE TABLE IF NOT EXISTS sold_out (item_id TEXT PRIMARY KEY);
   `);
+  const cols = (db.prepare('PRAGMA table_info(payment_links)').all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes('kind')) db.exec("ALTER TABLE payment_links ADD COLUMN kind TEXT NOT NULL DEFAULT 'link'");
   return db;
 }
 
