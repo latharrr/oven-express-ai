@@ -11,7 +11,7 @@ You are building an ordering bot for **Oven Xpress** (a food outlet, since 2008)
 - Secrets never go in code, logs, chat or git. Read them from env. Never log phone numbers in clear (the router stores only HMAC hashes; follow that for anything outside the order record).
 
 ## Menu (source of truth)
-`oven-xpress-menu.json` (154 items, 33 categories, INR). Prices are as printed on the board and **32 items carry a `check` flag** (Indian Main Course, Indian Combo Meals, Desserts, Veg Momos, All Veggies Salad): the owner must confirm them before go-live. Do not let the bot sell a flagged item until its flag is cleared; show "price being confirmed" instead. Pizza has `regular` and `family` sizes. Never invent items, prices, offers or timings. Load the menu from a file the owner can update, not from code.
+`data/menu.json` is the owner-verified menu (INR). Use it as supplied: do not re-derive prices from the board photos. Never invent items, prices, offers or timings. Load the menu from a file the owner can update, not from code. Variants and sizes (for example pizza regular/family) follow the file's own structure.
 
 ## Customer flow
 1. Customer writes. Bot greets in one line and offers: see menu, or tell me what you want.
@@ -40,7 +40,7 @@ Automatic customer messages: payment received (with order number), preparing, re
 - Status buttons: Preparing, Ready for pickup, Out for delivery, Delivered, Cancel. Each press updates the order and sends the matching WhatsApp message to the customer.
 - Message box per order: the owner types a message and it is sent to that customer as normal WhatsApp text (24 hour window). If the window has closed, show that clearly instead of failing silently.
 - New-order alert: a sound or highlight on the page, and optionally a WhatsApp note to the owner's own number (configurable, default off).
-- Menu editor page (simple): toggle an item as sold out, edit a price, clear a `check` flag. Changes are saved to the menu file and take effect at once.
+- Menu editor page (simple): toggle an item as sold out, edit a price. Changes are saved to the menu file and take effect at once.
 
 ## Storage
 A small SQLite file on the server for orders and menu overrides, inside the existing nightly backup path. Orders keep customer phone only as needed to message them. Provide a purge command for orders older than a configurable number of days.
@@ -61,5 +61,5 @@ A small SQLite file on the server for orders and menu overrides, inside the exis
 1. Pickup only, or delivery too (delivery charge, area, hostel delivery)?
 2. Opening hours and what the bot says when closed.
 3. Who logs into the dashboard and how (password vs Google sign-in)?
-4. Flagged menu prices: owner confirmation list.
+4. (Settled) Menu prices are confirmed: the owner supplied `data/menu.json`.
 5. Does the owner also want order alerts on his own WhatsApp?
