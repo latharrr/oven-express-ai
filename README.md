@@ -5,6 +5,8 @@ WhatsApp ordering bot and owner dashboard for Oven Xpress (since 2008). It's one
 - **Customers** say hi on WhatsApp, pick the outlet (BH11 for now), browse the menu as list messages or type their order ("2 margherita family and one oreo krusher"), choose pickup or delivery inside BH11, confirm, and pay with a Razorpay link. After that they get status updates.
 - **The owner** logs in to `/admin` on a phone. The dashboard shows orders newest first, with buttons for Preparing, Ready for pickup, Out for delivery, Delivered and Cancel (with a reason). It also has a message box (only within WhatsApp's 24-hour window), a sound alert for new paid orders, sold-out toggles, and a WhatsApp alert to `OWNER_PHONE`.
 
+The original build brief is in [`docs/BUILD_PROMPT.md`](docs/BUILD_PROMPT.md).
+
 ## How it decides things
 
 | Part | Who owns it |
