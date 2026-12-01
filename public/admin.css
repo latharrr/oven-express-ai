@@ -32,7 +32,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
 .total { text-align: right; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .actions button { flex: 1 1 140px; }
-.order.s-paid { border-left: 4px solid var(--ok); }
+.order.s-paid { border-color: var(--ok); }
 .order.s-cancelled, .order.s-delivered { opacity: .7; }
 .alert { border-color: var(--warn); }
 .muted { color: var(--muted); }
