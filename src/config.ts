@@ -11,6 +11,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const live = env.PAYMENTS_LIVE === 'true';
   const cfg = {
     port: Number(env.PORT ?? 3000),
+    trustProxy: env.TRUST_PROXY === 'true', // only behind a proxy you control, or IP rate limits can be spoofed
     dbPath: env.DB_PATH ?? './data/oven.db',
     wa: {
       token: req('WA_TOKEN'),

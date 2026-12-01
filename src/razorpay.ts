@@ -2,7 +2,9 @@
 export interface PaymentLink {
   id: string;
   url: string;
-  status: string;
+  status: string; // created | paid | expired | cancelled | partially_paid
+  amountPaidPaise?: number;
+  paymentId?: string | null;
 }
 export interface Payments {
   createLink(input: {
@@ -27,7 +29,13 @@ export function createRazorpay(cfg: { keyId: string; keySecret: string; live: bo
     });
     const body = (await res.json().catch(() => ({}))) as any;
     if (!res.ok) throw new Error(`Razorpay ${res.status}: ${body?.error?.description ?? 'request failed'}`);
-    return { id: body.id as string, url: body.short_url as string, status: body.status as string };
+    return {
+      id: body.id as string,
+      url: body.short_url as string,
+      status: body.status as string,
+      amountPaidPaise: body.amount_paid as number | undefined,
+      paymentId: (body.payments?.find((p: any) => p.status === 'captured') ?? body.payments?.[0])?.payment_id ?? null,
+    };
   };
   return {
     createLink: (i) =>

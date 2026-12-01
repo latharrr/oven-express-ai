@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oven Xpress · Orders</title>
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<header class="bar">
+  <strong>Oven Xpress</strong>
+  <nav role="tablist">
+    <button role="tab" data-tab="orders" aria-selected="true">Orders</button>
+    <button role="tab" data-tab="menu" aria-selected="false">Menu</button>
+  </nav>
+  <button id="sound" class="ghost" aria-pressed="false">🔕 Sound off</button>
+  <button id="logout" class="ghost">Log out</button>
+</header>
+<main>
+  <section id="orders-tab">
+    <div id="handoffs"></div>
+    <div class="row">
+      <label><input type="checkbox" id="show-all"> Show finished orders</label>
+      <span id="updated" class="muted"></span>
+    </div>
+    <div id="orders" aria-live="polite"></div>
+  </section>
+  <section id="menu-tab" hidden>
+    <p class="muted">Tick an item to mark it sold out. Customers won't see it until you untick it.</p>
+    <div id="menu"></div>
+  </section>
+</main>
+<script src="/admin/admin.js"></script>
+</body>
+</html>
