@@ -15,6 +15,7 @@ export interface Payments {
     orderId: number;
   }): Promise<PaymentLink>;
   fetchLink(id: string): Promise<PaymentLink>;
+  cancelLink(id: string): Promise<PaymentLink>;
 }
 
 export function createRazorpay(cfg: { keyId: string; keySecret: string; live: boolean }): Payments {
@@ -47,5 +48,6 @@ export function createRazorpay(cfg: { keyId: string; keySecret: string; live: bo
         }),
       }),
     fetchLink: (id) => call(`/payment_links/${encodeURIComponent(id)}`),
+    cancelLink: (id) => call(`/payment_links/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: '{}' }),
   };
 }
